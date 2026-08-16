@@ -1,5 +1,7 @@
 package com.rentvideo.service;
 
+import com.rentvideo.dto.AuthResponse;
+import com.rentvideo.dto.LoginRequest;
 import com.rentvideo.dto.RegisterRequest;
 import com.rentvideo.dto.UserResponse;
 import com.rentvideo.exception.ResourceAlreadyExistsException;
@@ -7,6 +9,7 @@ import com.rentvideo.exception.ResourceNotFoundException;
 import com.rentvideo.model.Role;
 import com.rentvideo.model.User;
 import com.rentvideo.repository.UserRepository;
+import com.rentvideo.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +17,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
@@ -31,6 +38,12 @@ class AuthServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private AuthenticationManager authenticationManager;
+
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
 
     @InjectMocks
     private AuthService authService;
@@ -107,6 +120,36 @@ class AuthServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> authService.registerUser(registerRequest));
         verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("Should successfully authenticate user and return JWT token on login")
+    void login_ValidCredentials_Success() {
+        LoginRequest loginRequest = new LoginRequest("user@example.com", "Password123");
+        Authentication auth = mock(Authentication.class);
+        User user = new User("user@example.com", "encodedHash", "Jane", "Doe", Role.CUSTOMER);
+        user.setId(1L);
+
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(jwtTokenProvider.generateToken(auth)).thenReturn("sample.jwt.token");
+        when(userRepository.findByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(user));
+
+        AuthResponse authResponse = authService.login(loginRequest);
+
+        assertNotNull(authResponse);
+        assertEquals("sample.jwt.token", authResponse.getToken());
+        assertEquals("Bearer", authResponse.getTokenType());
+        assertEquals("user@example.com", authResponse.getUser().getEmail());
+    }
+
+    @Test
+    @DisplayName("Should throw exception when invalid credentials provided on login")
+    void login_InvalidCredentials_ThrowsException() {
+        LoginRequest loginRequest = new LoginRequest("user@example.com", "WrongPassword");
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+
+        assertThrows(BadCredentialsException.class, () -> authService.login(loginRequest));
     }
 
     @Test

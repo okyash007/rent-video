@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b81d7f6c-829d-472e-8a21-998877665544",
     "name": "RentVideo REST API",
-    "description": "Postman Collection for RentVideo RESTful API with Spring Boot, Basic Auth, and MySQL persistence.",
+    "description": "Postman Collection for RentVideo RESTful API with Spring Boot, JWT Stateless Auth, and Rental Management.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -30,11 +30,21 @@
       "key": "adminPassword",
       "value": "Admin@123",
       "type": "string"
+    },
+    {
+      "key": "jwtToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminJwtToken",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "1. Authentication (Public & User)",
+      "name": "1. Authentication (JWT & Registration)",
       "item": [
         {
           "name": "Register Customer (Default Role)",
@@ -81,47 +91,86 @@
           }
         },
         {
-          "name": "Login / Verify Credentials (Basic Auth)",
+          "name": "Login as Customer (Receive JWT Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.token) {",
+                  "    pm.collectionVariables.set('jwtToken', jsonData.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
-            "auth": {
-              "type": "basic",
-              "basic": [
-                {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
-                  "type": "string"
-                }
-              ]
-            },
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
               "host": ["{{baseUrl}}"],
               "path": ["api", "auth", "login"]
             },
-            "description": "Verify credentials via Basic Auth and return user details."
+            "description": "Authenticates user with email & password and returns a JWT Bearer token."
+          }
+        },
+        {
+          "name": "Login as Admin (Receive JWT Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.token) {",
+                  "    pm.collectionVariables.set('adminJwtToken', jsonData.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Authenticates admin user and saves admin JWT Bearer token."
           }
         },
         {
           "name": "Get Current User Profile (/me)",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -133,7 +182,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "auth", "me"]
             },
-            "description": "Fetch the currently authenticated user's profile."
+            "description": "Fetch the currently authenticated user's profile using JWT."
           }
         }
       ]
@@ -145,16 +194,11 @@
           "name": "Get All Videos",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -173,16 +217,11 @@
           "name": "Get Available Videos",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -201,16 +240,11 @@
           "name": "Get Video By ID",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -229,16 +263,11 @@
           "name": "Filter Videos by Genre",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -263,16 +292,11 @@
           "name": "Search Videos by Title",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -296,22 +320,137 @@
       ]
     },
     {
-      "name": "3. Video Management (ADMIN Only)",
+      "name": "3. Rental Management",
+      "item": [
+        {
+          "name": "Rent Video (POST /videos/{videoId}/rent)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/videos/1/rent",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "videos", "1", "rent"]
+            },
+            "description": "Rent a video by ID. Enforces maximum 2 active rentals constraint."
+          }
+        },
+        {
+          "name": "Return Video (POST /books/{videoId}/return or /api/videos/{videoId}/return)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/videos/1/return",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "videos", "1", "return"]
+            },
+            "description": "Return an actively rented video by ID."
+          }
+        },
+        {
+          "name": "Get My Active Rentals",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rentals/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rentals", "active"]
+            },
+            "description": "Get current active rentals for the logged-in user."
+          }
+        },
+        {
+          "name": "Get My Full Rental History",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rentals/my-rentals",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rentals", "my-rentals"]
+            },
+            "description": "Get complete rental history for the logged-in user."
+          }
+        },
+        {
+          "name": "Get All System Rentals (Admin Only)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminJwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rentals/all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rentals", "all"]
+            },
+            "description": "Admin endpoint to view all rentals across the platform."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Video Catalog Management (ADMIN Only)",
       "item": [
         {
           "name": "Create Video (Admin)",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{adminEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminJwtToken}}",
                   "type": "string"
                 }
               ]
@@ -339,16 +478,11 @@
           "name": "Update Video (Admin)",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{adminEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminJwtToken}}",
                   "type": "string"
                 }
               ]
@@ -376,16 +510,11 @@
           "name": "Delete Video (Admin)",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{adminEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{adminPassword}}",
+                  "key": "token",
+                  "value": "{{adminJwtToken}}",
                   "type": "string"
                 }
               ]
@@ -403,7 +532,7 @@
       ]
     },
     {
-      "name": "4. Security & Error Scenarios",
+      "name": "5. Security & Business Rule Constraints",
       "item": [
         {
           "name": "401 Unauthorized - Missing Auth",
@@ -422,16 +551,11 @@
           "name": "403 Forbidden - Customer Creating Video",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -456,19 +580,37 @@
           }
         },
         {
+          "name": "400 Bad Request - Renting Unavailable Video",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/videos/1/rent",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "videos", "1", "rent"]
+            },
+            "description": "Attempting to rent a video that is already rented returns 400 Bad Request."
+          }
+        },
+        {
           "name": "404 Not Found - Video ID Not Found",
           "request": {
             "auth": {
-              "type": "basic",
-              "basic": [
+              "type": "bearer",
+              "bearer": [
                 {
-                  "key": "username",
-                  "value": "{{customerEmail}}",
-                  "type": "string"
-                },
-                {
-                  "key": "password",
-                  "value": "{{customerPassword}}",
+                  "key": "token",
+                  "value": "{{jwtToken}}",
                   "type": "string"
                 }
               ]
@@ -481,28 +623,6 @@
               "path": ["api", "videos", "99999"]
             },
             "description": "Querying a non-existent video ID returns 404 Not Found."
-          }
-        },
-        {
-          "name": "400 Bad Request - Field Validation Failure",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"invalid-email-format\",\n  \"password\": \"123\",\n  \"firstName\": \"\",\n  \"lastName\": \"\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/auth/register",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "register"]
-            },
-            "description": "Failing field validation constraints returns 400 Bad Request with field errors map."
           }
         }
       ]

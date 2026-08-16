@@ -1,8 +1,6 @@
 package com.rentvideo.controller;
 
-import com.rentvideo.dto.ApiResponse;
-import com.rentvideo.dto.RegisterRequest;
-import com.rentvideo.dto.UserResponse;
+import com.rentvideo.dto.*;
 import com.rentvideo.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -35,20 +33,20 @@ public class AuthController {
     }
 
     /**
-     * Authenticated Endpoint (Basic Auth): Fetch logged-in user profile
+     * Public Endpoint: Login with email & password, returns JWT token
+     */
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
+        AuthResponse response = authService.login(request);
+        return ResponseEntity.ok(ApiResponse.success("Login successful", response));
+    }
+
+    /**
+     * Authenticated Endpoint: Fetch logged-in user profile
      */
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<UserResponse>> getCurrentUser(Authentication authentication) {
         UserResponse response = authService.getCurrentUser(authentication.getName());
         return ResponseEntity.ok(ApiResponse.success("User profile retrieved successfully", response));
-    }
-
-    /**
-     * Authenticated Endpoint (Basic Auth): Verify credentials and login
-     */
-    @PostMapping("/login")
-    public ResponseEntity<ApiResponse<UserResponse>> login(Authentication authentication) {
-        UserResponse response = authService.getCurrentUser(authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success("Login successful", response));
     }
 }

@@ -1,18 +1,20 @@
 # RentVideo - Online Video Rental System RESTful API
 
-A robust, production-ready RESTful API backend service built with **Spring Boot 3**, **Spring Data JPA**, **Spring Security (HTTP Basic Auth)**, and **MySQL** database persistence for managing an online video rental platform.
+A comprehensive, production-ready RESTful API service built with **Spring Boot 3**, **Spring Data JPA**, **Spring Security (JWT Stateless Authentication)**, and **MySQL** database persistence for managing an online video rental platform.
 
 ---
 
 ## Table of Contents
 - [Key Features](#key-features)
 - [Architecture & Tech Stack](#architecture--tech-stack)
+- [Rental Business Rules](#rental-business-rules)
 - [Security & Access Control Matrix](#security--access-control-matrix)
 - [Default Seed Data](#default-seed-data)
 - [API Endpoints Reference](#api-endpoints-reference)
-  - [Authentication Endpoints (Public & Protected)](#1-authentication-endpoints)
-  - [Video Browsing Endpoints (Customer & Admin)](#2-video-browsing-endpoints)
-  - [Video Management Endpoints (Admin Only)](#3-video-management-endpoints)
+  - [1. Authentication Endpoints (JWT & Registration)](#1-authentication-endpoints)
+  - [2. Video Browsing Endpoints (Customer & Admin)](#2-video-browsing-endpoints)
+  - [3. Rental Management Endpoints](#3-rental-management-endpoints)
+  - [4. Video Catalog Management Endpoints (Admin Only)](#4-video-catalog-management-endpoints)
 - [Error Handling & HTTP Status Codes](#error-handling--http-status-codes)
 - [Database Configuration & Setup](#database-configuration--setup)
 - [How to Run the Application](#how-to-run-the-application)
@@ -23,21 +25,22 @@ A robust, production-ready RESTful API backend service built with **Spring Boot 
 
 ## Key Features
 
-1. **User Authentication & Authorization**:
-   - **HTTP Basic Authentication** across all private endpoints.
-   - Secure password hashing using **BCrypt**.
-   - Two user roles: `CUSTOMER` and `ADMIN`.
-   - Automatic default to `CUSTOMER` role during registration if not specified.
+1. **JWT Stateless Authentication & Authorization**:
+   - Secure stateless authentication using **JSON Web Tokens (JWT)** with HMAC-SHA256 signature.
+   - User password hashing via **BCrypt**.
+   - Two roles: `CUSTOMER` and `ADMIN`. Registration role defaults to `CUSTOMER` if omitted.
 2. **Video Catalog Management**:
    - Store and manage video details: `title`, `director`, `genre`, `available` (availability status).
-   - All newly added videos default to `available: true`.
-   - Any authenticated user (`CUSTOMER` or `ADMIN`) can browse the catalog and filter by genre, director, or title search.
-   - Only `ADMIN` users are authorized to create, update, or delete videos.
-3. **Robust Error Handling**:
+   - Any authenticated user (`CUSTOMER` or `ADMIN`) can browse the catalog and filter by genre, director, or search query.
+   - Only `ADMIN` users can create, update, or delete videos.
+3. **Rental Management**:
+   - **Rent Video**: Users can rent available videos (`POST /videos/{videoId}/rent`).
+   - **Active Rental Limit**: A user can have at most **2 active rentals** at any given time. The service throws `400 Bad Request` if a user attempts to rent more than 2 active videos.
+   - **Return Video**: Users can return rented videos (`POST /books/{videoId}/return` or `POST /videos/{videoId}/return`), resetting the video availability status to `true`.
+   - **Rental History**: View active rentals and full rental history.
+4. **Robust Error Handling**:
    - Centralized `@RestControllerAdvice` global exception handler.
    - Consistent JSON error response payloads with timestamps, error codes, and field-level validation details.
-4. **Automated Testing Suite**:
-   - Comprehensive unit and integration test coverage using **JUnit 5**, **Mockito**, and **Spring Security Test** with in-memory H2 database.
 
 ---
 
@@ -47,12 +50,21 @@ A robust, production-ready RESTful API backend service built with **Spring Boot 
 - **Framework**: Spring Boot 3.3.2
   - `spring-boot-starter-web` (REST controllers & MVC)
   - `spring-boot-starter-data-jpa` (Hibernate ORM & Repositories)
-  - `spring-boot-starter-security` (Basic Auth & Role-Based Access Control)
+  - `spring-boot-starter-security` (Security Filter Chain & Role-Based Access Control)
   - `spring-boot-starter-validation` (Jakarta Bean Validation)
+  - `io.jsonwebtoken` (JJWT 0.12.6 for JWT generation, signing, and verification)
 - **Database**:
-  - **MySQL 8.0+** (Production / Local persistence)
+  - **MySQL 8.0+** (Production & Local persistence)
   - **H2 in-memory Database** (Automated testing profile)
 - **Testing**: JUnit 5, Mockito, Spring Boot MockMvc
+
+---
+
+## Rental Business Rules
+
+1. **Max Active Rentals**: Each user is restricted to a maximum of **2 active rentals** concurrently.
+2. **Availability Check**: Only videos with `available: true` can be rented. When rented, the video's availability is set to `false`.
+3. **Return Lifecycle**: When a video is returned, its active rental status transitions to `RETURNED`, a `returnDate` timestamp is recorded, and the video availability is restored to `true`.
 
 ---
 
@@ -61,11 +73,16 @@ A robust, production-ready RESTful API backend service built with **Spring Boot 
 | Endpoint | Method | Role Allowed | Description |
 | :--- | :--- | :--- | :--- |
 | `/api/auth/register` | `POST` | **Public** (Anyone) | Register new user (default role: `CUSTOMER`) |
-| `/api/auth/login` | `POST` | `CUSTOMER`, `ADMIN` | Verify Basic Auth credentials |
-| `/api/auth/me` | `GET` | `CUSTOMER`, `ADMIN` | Get authenticated user profile |
+| `/api/auth/login` | `POST` | **Public** (Anyone) | Authenticate credentials & receive JWT token |
+| `/api/auth/me` | `GET` | Authenticated | Fetch current user profile |
 | `/api/videos` | `GET` | `CUSTOMER`, `ADMIN` | List all videos (with optional filters) |
 | `/api/videos/available`| `GET` | `CUSTOMER`, `ADMIN` | List only available videos |
 | `/api/videos/{id}` | `GET` | `CUSTOMER`, `ADMIN` | Get specific video by ID |
+| `/videos/{id}/rent` | `POST` | Authenticated | Rent a video (Max 2 active rentals) |
+| `/books/{id}/return`| `POST` | Authenticated | Return a rented video |
+| `/api/rentals/active` | `GET` | Authenticated | View current active rentals for user |
+| `/api/rentals/my-rentals` | `GET` | Authenticated | View user's rental history |
+| `/api/rentals/all` | `GET` | `ADMIN` Only | View all rentals across platform |
 | `/api/videos` | `POST` | `ADMIN` Only | Add a new video to catalog |
 | `/api/videos/{id}` | `PUT` | `ADMIN` Only | Update video details |
 | `/api/videos/{id}` | `DELETE`| `ADMIN` Only | Delete a video from catalog |
@@ -74,17 +91,11 @@ A robust, production-ready RESTful API backend service built with **Spring Boot 
 
 ## Default Seed Data
 
-When the application boots for the first time, it automatically creates sample accounts and catalog data:
+On first startup, the database is automatically seeded with default accounts and sample catalog videos:
 
-### Pre-configured Test Accounts
-- **Admin Account**:
-  - Email: `admin@rentvideo.com`
-  - Password: `Admin@123`
-  - Role: `ADMIN`
-- **Customer Account**:
-  - Email: `customer@rentvideo.com`
-  - Password: `Customer@123`
-  - Role: `CUSTOMER`
+### Pre-configured Accounts
+- **Admin**: `admin@rentvideo.com` / `Admin@123`
+- **Customer**: `customer@rentvideo.com` / `Customer@123`
 
 ---
 
@@ -95,30 +106,44 @@ When the application boots for the first time, it automatically creates sample a
 #### Register User
 `POST /api/auth/register` (Public)
 
-**Request Body:**
 ```json
 {
   "email": "sarah.connor@example.com",
   "password": "Password@123",
   "firstName": "Sarah",
-  "lastName": "Connor",
-  "role": "CUSTOMER"
+  "lastName": "Connor"
 }
 ```
-*(Note: `role` is optional and defaults to `CUSTOMER` if omitted)*
 
-**Response (`201 Created`):**
+---
+
+#### User Login (Receive JWT Token)
+`POST /api/auth/login` (Public)
+
+**Request Body:**
+```json
+{
+  "email": "customer@rentvideo.com",
+  "password": "Customer@123"
+}
+```
+
+**Response (`200 OK`):**
 ```json
 {
   "success": true,
-  "message": "User registered successfully",
+  "message": "Login successful",
   "data": {
-    "id": 3,
-    "email": "sarah.connor@example.com",
-    "firstName": "Sarah",
-    "lastName": "Connor",
-    "role": "CUSTOMER",
-    "createdAt": "2026-08-16T17:30:00"
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "tokenType": "Bearer",
+    "user": {
+      "id": 2,
+      "email": "customer@rentvideo.com",
+      "firstName": "John",
+      "lastName": "Doe",
+      "role": "CUSTOMER",
+      "createdAt": "2026-08-16T17:30:00"
+    }
   },
   "timestamp": "2026-08-16T17:30:00"
 }
@@ -126,120 +151,135 @@ When the application boots for the first time, it automatically creates sample a
 
 **cURL Sample:**
 ```bash
-curl -X POST http://localhost:8080/api/auth/register \
+curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "sarah.connor@example.com",
-    "password": "Password@123",
-    "firstName": "Sarah",
-    "lastName": "Connor"
+    "email": "customer@rentvideo.com",
+    "password": "Customer@123"
   }'
-```
-
----
-
-#### User Login / Verify Credentials
-`POST /api/auth/login` (Basic Auth: Customer or Admin)
-
-**cURL Sample:**
-```bash
-curl -X POST http://localhost:8080/api/auth/login \
-  -u customer@rentvideo.com:Customer@123
-```
-
----
-
-#### Get Current User Profile
-`GET /api/auth/me` (Basic Auth: Customer or Admin)
-
-**cURL Sample:**
-```bash
-curl -X GET http://localhost:8080/api/auth/me \
-  -u customer@rentvideo.com:Customer@123
 ```
 
 ---
 
 ### 2. Video Browsing Endpoints
 
-#### Get All Videos
-`GET /api/videos` (Basic Auth: Customer or Admin)
+All video browsing endpoints require the header `Authorization: Bearer <JWT_TOKEN>`.
 
-Optional query parameters:
-- `available`: `true` or `false`
-- `genre`: e.g. `Sci-Fi`
-- `director`: e.g. `Christopher Nolan`
-- `search`: e.g. `Inception`
+#### Get All Videos
+`GET /api/videos`
+
+Optional query parameters: `genre`, `director`, `available`, `search`.
 
 **cURL Sample:**
 ```bash
 curl -X GET "http://localhost:8080/api/videos?genre=Sci-Fi" \
-  -u customer@rentvideo.com:Customer@123
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+---
+
+### 3. Rental Management Endpoints
+
+#### Rent Video
+`POST /videos/{videoId}/rent` or `POST /api/videos/{videoId}/rent`
+
+**cURL Sample:**
+```bash
+curl -X POST http://localhost:8080/videos/1/rent \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+**Response (`201 Created`):**
+```json
+{
+  "success": true,
+  "message": "Video rented successfully",
+  "data": {
+    "id": 1,
+    "user": {
+      "id": 2,
+      "email": "customer@rentvideo.com",
+      "firstName": "John",
+      "lastName": "Doe",
+      "role": "CUSTOMER"
+    },
+    "video": {
+      "id": 1,
+      "title": "Inception",
+      "director": "Christopher Nolan",
+      "genre": "Sci-Fi",
+      "available": false
+    },
+    "rentalDate": "2026-08-16T17:40:00",
+    "returnDate": null,
+    "status": "ACTIVE"
+  },
+  "timestamp": "2026-08-16T17:40:00"
+}
+```
+
+---
+
+#### Return Video
+`POST /books/{videoId}/return` or `POST /api/videos/{videoId}/return`
+
+**cURL Sample:**
+```bash
+curl -X POST http://localhost:8080/books/1/return \
+  -H "Authorization: Bearer <JWT_TOKEN>"
 ```
 
 **Response (`200 OK`):**
 ```json
 {
   "success": true,
-  "message": "Videos retrieved successfully",
-  "data": [
-    {
+  "message": "Video returned successfully",
+  "data": {
+    "id": 1,
+    "user": {
+      "id": 2,
+      "email": "customer@rentvideo.com",
+      "firstName": "John",
+      "lastName": "Doe",
+      "role": "CUSTOMER"
+    },
+    "video": {
       "id": 1,
       "title": "Inception",
       "director": "Christopher Nolan",
       "genre": "Sci-Fi",
-      "available": true,
-      "createdAt": "2026-08-16T17:30:00",
-      "updatedAt": "2026-08-16T17:30:00"
-    }
-  ],
-  "timestamp": "2026-08-16T17:30:00"
+      "available": true
+    },
+    "rentalDate": "2026-08-16T17:40:00",
+    "returnDate": "2026-08-16T17:45:00",
+    "status": "RETURNED"
+  },
+  "timestamp": "2026-08-16T17:45:00"
 }
 ```
 
 ---
 
-#### Get Available Videos
-`GET /api/videos/available` (Basic Auth: Customer or Admin)
+#### Get Active Rentals
+`GET /api/rentals/active`
 
 **cURL Sample:**
 ```bash
-curl -X GET http://localhost:8080/api/videos/available \
-  -u customer@rentvideo.com:Customer@123
+curl -X GET http://localhost:8080/api/rentals/active \
+  -H "Authorization: Bearer <JWT_TOKEN>"
 ```
 
 ---
 
-#### Get Video By ID
-`GET /api/videos/{id}` (Basic Auth: Customer or Admin)
-
-**cURL Sample:**
-```bash
-curl -X GET http://localhost:8080/api/videos/1 \
-  -u customer@rentvideo.com:Customer@123
-```
-
----
-
-### 3. Video Management Endpoints
+### 4. Video Catalog Management Endpoints (ADMIN Only)
 
 #### Create Video
-`POST /api/videos` (**ADMIN Only**)
-
-**Request Body:**
-```json
-{
-  "title": "Blade Runner 2049",
-  "director": "Denis Villeneuve",
-  "genre": "Sci-Fi",
-  "available": true
-}
-```
+`POST /api/videos`
 
 **cURL Sample:**
 ```bash
 curl -X POST http://localhost:8080/api/videos \
-  -u admin@rentvideo.com:Admin@123 \
+  -H "Authorization: Bearer <ADMIN_JWT_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "title": "Blade Runner 2049",
@@ -249,113 +289,58 @@ curl -X POST http://localhost:8080/api/videos \
   }'
 ```
 
-**Response (`201 Created`):**
-```json
-{
-  "success": true,
-  "message": "Video created successfully",
-  "data": {
-    "id": 7,
-    "title": "Blade Runner 2049",
-    "director": "Denis Villeneuve",
-    "genre": "Sci-Fi",
-    "available": true,
-    "createdAt": "2026-08-16T17:35:00",
-    "updatedAt": "2026-08-16T17:35:00"
-  },
-  "timestamp": "2026-08-16T17:35:00"
-}
-```
-
 ---
 
 #### Update Video
-`PUT /api/videos/{id}` (**ADMIN Only**)
-
-**Request Body:**
-```json
-{
-  "title": "Blade Runner 2049 (Director Cut)",
-  "director": "Denis Villeneuve",
-  "genre": "Sci-Fi",
-  "available": false
-}
-```
+`PUT /api/videos/{id}`
 
 **cURL Sample:**
 ```bash
-curl -X PUT http://localhost:8080/api/videos/7 \
-  -u admin@rentvideo.com:Admin@123 \
+curl -X PUT http://localhost:8080/api/videos/1 \
+  -H "Authorization: Bearer <ADMIN_JWT_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
-    "title": "Blade Runner 2049 (Director Cut)",
-    "director": "Denis Villeneuve",
+    "title": "Inception (4K Remaster)",
+    "director": "Christopher Nolan",
     "genre": "Sci-Fi",
-    "available": false
+    "available": true
   }'
 ```
 
 ---
 
 #### Delete Video
-`DELETE /api/videos/{id}` (**ADMIN Only**)
+`DELETE /api/videos/{id}`
 
 **cURL Sample:**
 ```bash
-curl -X DELETE http://localhost:8080/api/videos/7 \
-  -u admin@rentvideo.com:Admin@123
-```
-
-**Response (`200 OK`):**
-```json
-{
-  "success": true,
-  "message": "Video deleted successfully with id: 7",
-  "data": null,
-  "timestamp": "2026-08-16T17:36:00"
-}
+curl -X DELETE http://localhost:8080/api/videos/1 \
+  -H "Authorization: Bearer <ADMIN_JWT_TOKEN>"
 ```
 
 ---
 
 ## Error Handling & HTTP Status Codes
 
-The application includes a centralized global exception handler mapping errors to standard HTTP status codes:
-
 | HTTP Status | Error Type | Scenario |
 | :--- | :--- | :--- |
-| `400 Bad Request` | Validation Error / Bad Request | Missing required fields, invalid email format, malformed JSON |
-| `401 Unauthorized` | Authentication Failure | Missing or invalid Basic Auth username/password |
-| `403 Forbidden` | Authorization Failure | `CUSTOMER` attempting to `POST`, `PUT`, or `DELETE` videos |
-| `404 Not Found` | Entity Not Found | Non-existent Video ID or User |
-| `409 Conflict` | Resource Conflict | Attempting to register an email that already exists |
+| `400 Bad Request` | Constraint / Validation | Exceeding 2 active rentals, renting unavailable video, validation error |
+| `401 Unauthorized` | Authentication Failure | Missing, expired, or invalid JWT Bearer token |
+| `403 Forbidden` | Authorization Failure | `CUSTOMER` attempting to execute `ADMIN` operations |
+| `404 Not Found` | Entity Not Found | Non-existent Video or User ID |
+| `409 Conflict` | Resource Conflict | Registering an email that is already in use |
 | `500 Internal Server Error`| Server Error | Unexpected internal server error |
-
-### Sample Error Response:
-```json
-{
-  "timestamp": "2026-08-16T17:32:00",
-  "status": 403,
-  "error": "Forbidden",
-  "message": "Access Denied: You do not have the required role/permissions to perform this action",
-  "path": "/api/videos"
-}
-```
 
 ---
 
 ## Database Configuration & Setup
 
 ### 1. MySQL Setup
-1. Ensure MySQL is running on your machine.
-2. Create the MySQL database:
 ```sql
 CREATE DATABASE IF NOT EXISTS rentvideo;
 ```
 
 ### 2. Environment Variables (Optional)
-Configure credentials via environment variables or modify `src/main/resources/application.yml`:
-
 | Environment Variable | Default Value | Description |
 | :--- | :--- | :--- |
 | `DB_HOST` | `localhost` | MySQL host address |
@@ -363,28 +348,26 @@ Configure credentials via environment variables or modify `src/main/resources/ap
 | `DB_NAME` | `rentvideo` | Database name |
 | `DB_USERNAME` | `root` | Database username |
 | `DB_PASSWORD` | `root` | Database password |
-| `PORT` | `8080` | Web server port |
+| `JWT_SECRET` | `404E635266556...` | 256-bit secret key for signing JWTs |
+| `PORT` | `8080` | Server HTTP port |
 
 ---
 
 ## How to Run the Application
 
-### Using Maven
 ```bash
-# Clean and compile
-mvn clean install
-
 # Run application
 mvn spring-boot:run
-```
 
-Once running, the application will be accessible at: `http://localhost:8080`.
+# With custom MySQL credentials:
+DB_USERNAME=your_username DB_PASSWORD=your_password mvn spring-boot:run
+```
 
 ---
 
 ## Running Automated Tests
 
-Run the full automated test suite (uses embedded H2 database without requiring MySQL):
+Run the full automated test suite (uses embedded in-memory H2 database):
 ```bash
 mvn test
 ```
@@ -393,11 +376,4 @@ mvn test
 
 ## Postman Collection
 
-A complete Postman Collection is included in the root directory: [`RentVideo_API.postman_collection.json`](file:///Users/yashverma/Desktop/rent-video/RentVideo_API.postman_collection.json).
-
-### How to Import:
-1. Open **Postman**.
-2. Click **Import** (top left).
-3. Select `RentVideo_API.postman_collection.json`.
-4. Run individual requests or run the entire collection runner.
-# rent-video
+Import [`RentVideo_API.postman_collection.json`](file:///Users/yashverma/Desktop/rent-video/RentVideo_API.postman_collection.json) in Postman to test all JWT auth flows, rental lifecycles, and RBAC scenarios directly.
