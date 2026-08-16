@@ -400,3 +400,4 @@ A complete Postman Collection is included in the root directory: [`RentVideo_API
 2. Click **Import** (top left).
 3. Select `RentVideo_API.postman_collection.json`.
 4. Run individual requests or run the entire collection runner.
+# rent-video
